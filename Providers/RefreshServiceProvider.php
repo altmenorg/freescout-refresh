@@ -43,8 +43,8 @@ class RefreshServiceProvider extends ServiceProvider
         // FreeScout 1.8.252+: priorities kept in meta (Refresh before 1.9.5, Freshdesk import) -> FreeScout's own field
         try {
             \Modules\Refresh\Services\Views::syncLegacyPriorities();
-        } catch (\Exception $e) {
-            // not fatal: those tickets show the default level until the next try
+        } catch (\Throwable $e) {
+            // not fatal: those tickets show the default level until the next try (next request)
         }
         $this->loadViewsFrom(__DIR__.'/../Resources/views', 'refresh');
         $this->loadJsonTranslationsFrom(__DIR__.'/../Resources/lang');

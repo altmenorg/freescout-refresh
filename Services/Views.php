@@ -90,23 +90,29 @@ class Views
     /**
      * FreeScout 1.8.252+: priorities set in Refresh before (or by the Freshdesk import, which writes fd_priority) are
      * copied once into FreeScout's own field, for the tickets FreeScout has no priority for yet. Cheap, run at most
-     * once an hour, so tickets imported later are picked up too.
+     * once an hour, so tickets imported later are picked up too. A failed run (the update to 1.8.252 boots the app
+     * before its migration adds conversations.priority) releases the hourly lock, so the next request tries again.
      */
     public static function syncLegacyPriorities()
     {
         if (!self::nativePriority() || !\Cache::add('refresh_priority_sync', 1, 60)) {
             return;
         }
-        $keys = array_map('intval', array_keys(Conversation::getPriorityLevels()));
-        if (!$keys) {
-            return;
+        try {
+            $keys = array_map('intval', array_keys(Conversation::getPriorityLevels()));
+            if (!$keys) {
+                return;
+            }
+            $expr = "CAST(JSON_UNQUOTE(JSON_EXTRACT(meta, '$.fd_priority')) AS UNSIGNED)";
+            \DB::table('conversations')
+                ->whereNull('priority')
+                ->where('meta', 'like', '%fd_priority%')
+                ->whereRaw("$expr IN (".implode(',', $keys).')')
+                ->update(['priority' => \DB::raw($expr)]);
+        } catch (\Throwable $e) {
+            \Cache::forget('refresh_priority_sync');
+            throw $e;
         }
-        $expr = "CAST(JSON_UNQUOTE(JSON_EXTRACT(meta, '$.fd_priority')) AS UNSIGNED)";
-        \DB::table('conversations')
-            ->whereNull('priority')
-            ->where('meta', 'like', '%fd_priority%')
-            ->whereRaw("$expr IN (".implode(',', $keys).')')
-            ->update(['priority' => \DB::raw($expr)]);
     }
 
     /** Ticket types: the ones set in Manage > Settings > Refresh, in their order, then the ones already on tickets
