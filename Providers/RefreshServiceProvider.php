@@ -40,6 +40,12 @@ class RefreshServiceProvider extends ServiceProvider
         // dates in the user's language (FreeScout sets the application locale per user)
         Carbon::setLocale(app()->getLocale());
         $this->migrateFromModernUi();
+        // FreeScout 1.8.252+: priorities kept in meta (Refresh before 1.9.5, Freshdesk import) -> FreeScout's own field
+        try {
+            \Modules\Refresh\Services\Views::syncLegacyPriorities();
+        } catch (\Exception $e) {
+            // not fatal: those tickets show the default level until the next try
+        }
         $this->loadViewsFrom(__DIR__.'/../Resources/views', 'refresh');
         $this->loadJsonTranslationsFrom(__DIR__.'/../Resources/lang');
         $this->loadTranslationsFrom(__DIR__.'/../Resources/lang', 'refresh');
@@ -510,10 +516,8 @@ class RefreshServiceProvider extends ServiceProvider
                 return;
             }
             $url = $conversation->url();
-            $meta = is_string($conversation->meta) ? json_decode($conversation->meta, true) : $conversation->meta;
-            $prio = (int)((is_array($meta) && !empty($meta['fd_priority'])) ? $meta['fd_priority'] : 1);
             $prios = \Modules\Refresh\Services\Views::priorities();
-            $prio = isset($prios[$prio]) ? $prio : 1;
+            $prio = \Modules\Refresh\Services\Views::priorityOf($conversation);
             $agent = ($conversation->user_id && $conversation->user) ? $conversation->user->getFullName() : '--';
             $status = (int)$conversation->status;
             $cid = (int)$conversation->id;
@@ -613,10 +617,7 @@ class RefreshServiceProvider extends ServiceProvider
             $V = '\Modules\Refresh\Services\Views';
             $meta = is_array($conversation->meta) ? $conversation->meta : (json_decode((string)$conversation->meta, true) ?: []);
             $priorities = $V::priorities();
-            $priority = (int)($meta['fd_priority'] ?? 1);
-            if (!isset($priorities[$priority])) {
-                $priority = 1;
-            }
+            $priority = $V::priorityOf($conversation);
             $mailbox = $conversation->mailbox;
             $customer = $conversation->customer;
 
@@ -855,6 +856,7 @@ class RefreshServiceProvider extends ServiceProvider
                     'mailbox'    => ['id' => $new_mailbox->id, 'name' => $new_mailbox->name, 'email' => $new_mailbox->email],
                     'types'      => $V::types(),
                     'priorities' => $new_prios,
+                    'priorityDefault' => $V::defaultPriority(),
                     'statuses'   => [[Conversation::STATUS_ACTIVE, __('refresh::labels.open')], [Conversation::STATUS_PENDING, __('Pending')], [Conversation::STATUS_CLOSED, __('Closed')]],
                     'users'      => $new_users,
                     'me'         => auth()->id(),
@@ -877,6 +879,7 @@ class RefreshServiceProvider extends ServiceProvider
             // (null when turned off in the settings; each agent can turn them off in the list's Layout menu: rf_hover cookie)
             window.rfHover = <?php echo \Modules\Refresh\Services\Settings::hoverCards() ? json_encode(['conversation' => url('/refresh/hover/conversation'), 'customer' => url('/refresh/hover/customer')]) : 'null'; ?>;
             // Collision detection on a ticket (Public/js/collision.js, CollisionController): {id} = conversation
+            window.rfPrioColors = <?php $rfPc = []; foreach (\Modules\Refresh\Services\Views::priorities() as $rfK => $rfP) { $rfPc[$rfK] = $rfP[1]; } echo json_encode((object)$rfPc); ?>;
             window.rfCollisionUrl = <?php echo json_encode(url('/refresh/conversation/{id}/activity')); ?>;
             // Forward within the ticket (Public/js/forward.js, Services\Forward): null when the setting is off
             window.rfForwardUrl = <?php echo \Modules\Refresh\Services\Forward::enabled() ? json_encode(url('/refresh/conversation/{id}/forward')) : 'null'; ?>;
@@ -1751,14 +1754,32 @@ class RefreshServiceProvider extends ServiceProvider
                     // quote are often in the same block); safeguard: there must still be visible text above it
                     var rest = start.nextAll().addBack();
                     if (!rest.length || $.trim(rest.text()).length < 20) { return; }
-                    var total = $.trim(body.text()).length, hidden = $.trim(rest.text()).length;
+                    // Apple Mail (issue #18): the "On … wrote:" header is a small <blockquote> inside a <div>, the quoted
+                    // mail a second <blockquote> one level up. Also collect what follows each ancestor up to the body
+                    // (everything after the quote start, in document order).
+                    var outer = [];
+                    for (var anc = start.parent(); anc.length && anc[0] !== body[0]; anc = anc.parent()) {
+                        for (var sib = anc[0].nextSibling; sib; sib = sib.nextSibling) { outer.push(sib); }
+                    }
+                    var outerText = $.trim($(outer).text()).length;
+                    var total = $.trim(body.text()).length, hidden = $.trim(rest.text()).length + outerText;
                     if (total - hidden < 2) { return; }
                     var box = $('<div class="rf-quote" style="display:none"></div>');
                     start.before(box);
                     box.append(rest);
+                    // content after the ancestors: hidden in place (text nodes wrapped), toggled with the box
+                    var outerEls = $();
+                    $.each(outer, function (i, n) {
+                        if (n.nodeType === 3) {
+                            if (!$.trim(n.nodeValue)) { return; }
+                            var w = $('<span></span>'); $(n).before(w); w.append(n); n = w[0];
+                        } else if (n.nodeType !== 1) { return; }
+                        outerEls = outerEls.add(n);
+                    });
+                    outerEls.addClass('rf-quote-outer').hide();
                     var btn = $('<button type="button" class="rf-quote-toggle" title="' + rfT('Show quoted history') + '">•••</button>');
                     box.before(btn);
-                    btn.on('click', function () { box.toggle(); });
+                    btn.on('click', function () { var show = !box.is(':visible'); box.toggle(show); outerEls.toggle(show); });
                 });
 
                 // Pinned note (Sticky Notes module, issue #9): the module puts it first in the page, which column-reverse

@@ -6,6 +6,7 @@ use App\Conversation;
 use App\Thread;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Modules\Refresh\Services\Views;
 
 /**
  * "Split ticket" Freshdesk-style: the chosen message LEAVES its ticket to open a new ticket (same mailbox,
@@ -62,6 +63,9 @@ class SplitController extends Controller
                 if ($conv->getMeta($key) !== null) {
                     $new->setMeta($key, $conv->getMeta($key));
                 }
+            }
+            if (Views::nativePriority() && $conv->priority !== null) {
+                $new->priority = $conv->priority; // FreeScout's own priority (1.8.252+)
             }
             $new->last_reply_at = $thread->created_at;
             $new->last_reply_from = $is_customer ? Conversation::PERSON_CUSTOMER : Conversation::PERSON_USER;

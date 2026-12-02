@@ -183,11 +183,10 @@ class NewTicketController extends Controller
         if ($type !== '') {
             $meta['fd_type'] = mb_substr($type, 0, 100);
         }
-        $priority = (int)$request->input('rf_priority', 1);
-        $meta['fd_priority'] = isset(Views::priorities()[$priority]) ? $priority : 1;
         $conversation->meta = $meta;
         $conversation->save();
         \Cache::forget('refresh_types');
+        Views::setPriority($conversation, $request->input('rf_priority', Views::defaultPriority()), auth()->user());
 
         $tags = $request->input('rf_tags', []);
         if (is_array($tags) && count($tags) && class_exists('\Modules\Tags\Entities\Tag')) {

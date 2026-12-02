@@ -11,20 +11,102 @@ use Carbon\Carbon;
  * Ticket views, Freshdesk-style: definitions (views menu), queries, counters, side-panel filters and sorts.
  *
  * Calendar SLA (same rule as the provider): first response 24h, resolution 72h, paused while "Pending".
- * Freshdesk type and priority live in conversations.meta (JSON): fd_type (label), fd_priority (1 low … 4 urgent).
+ * Freshdesk type lives in conversations.meta (JSON): fd_type (label). Priority is FreeScout's own (conversations.priority,
+ * levels from APP_PRIORITIES) since FreeScout 1.8.252; on older versions it stays in meta: fd_priority (1 low … 4 urgent).
  */
 class Views
 {
 
-    /** Priorities (fd_priority, same codes as Freshdesk): code => [label, dot color]. */
+    /** Dot colors of the four standard levels (Freshdesk codes, also FreeScout's default APP_PRIORITIES keys). */
+    const PRIORITY_COLORS = [1 => '#94a3b8', 2 => '#38bdf8', 3 => '#f59e0b', 4 => '#e11d48'];
+
+    /**
+     * FreeScout 1.8.252+ has its own priority (conversations.priority, levels in APP_PRIORITIES, set by Workflows,
+     * the API and the SLA / AI modules): Refresh then reads and writes that one, so both interfaces agree (issue #20).
+     * Older versions: Refresh's own priority in conversations.meta (fd_priority), as before.
+     */
+    public static function nativePriority()
+    {
+        return method_exists(Conversation::class, 'getPriorityLevels') && method_exists(Conversation::class, 'changePriority');
+    }
+
+    /** Priorities: code => [label, dot color]. FreeScout's levels when it has them, else the Freshdesk ones. */
     public static function priorities()
     {
+        if (self::nativePriority()) {
+            $result = [];
+            foreach (Conversation::getPriorityLevels() as $key => $level) {
+                $color = self::PRIORITY_COLORS[$key] ?? (!empty($level['color']) ? '#'.$level['color'] : '#9aa6b8');
+                $result[(int)$key] = [__($level['name']), $color];
+            }
+            return $result;
+        }
         return [
-            1 => [__('Low'), '#94a3b8'],
-            2 => [__('Medium'), '#38bdf8'],
-            3 => [__('High'), '#f59e0b'],
-            4 => [__('Urgent'), '#e11d48'],
+            1 => [__('Low'), self::PRIORITY_COLORS[1]],
+            2 => [__('Medium'), self::PRIORITY_COLORS[2]],
+            3 => [__('High'), self::PRIORITY_COLORS[3]],
+            4 => [__('Urgent'), self::PRIORITY_COLORS[4]],
         ];
+    }
+
+    /** Level of the tickets without a priority: FreeScout's APP_PRIORITY_DEFAULT ("Normal"), else "Low" (Freshdesk). */
+    public static function defaultPriority()
+    {
+        return self::nativePriority() ? (int)Conversation::getPriorityDefault() : 1;
+    }
+
+    /** Priority code of a ticket (always one of priorities()). */
+    public static function priorityOf(Conversation $conversation)
+    {
+        if (self::nativePriority()) {
+            return (int)$conversation->getPriority();
+        }
+        $meta = is_array($conversation->meta) ? $conversation->meta : (json_decode((string)$conversation->meta, true) ?: []);
+        $p = (int)($meta['fd_priority'] ?? 1);
+        return isset(self::priorities()[$p]) ? $p : 1;
+    }
+
+    /**
+     * Sets the priority of a ticket (unknown code = default level) and saves it: FreeScout's changePriority() when it
+     * has one (history and the "conversation.priority_changed" hook, like FreeScout's own menu), else the meta.
+     */
+    public static function setPriority(Conversation $conversation, $priority, $user = null)
+    {
+        $priority = (int)$priority;
+        if (!isset(self::priorities()[$priority])) {
+            $priority = self::defaultPriority();
+        }
+        if (self::nativePriority()) {
+            if ((int)$conversation->getPriority() !== $priority || $conversation->priority === null) {
+                $conversation->changePriority($priority, $user);
+            }
+            return $priority;
+        }
+        $conversation->setMeta('fd_priority', $priority);
+        $conversation->save();
+        return $priority;
+    }
+
+    /**
+     * FreeScout 1.8.252+: priorities set in Refresh before (or by the Freshdesk import, which writes fd_priority) are
+     * copied once into FreeScout's own field, for the tickets FreeScout has no priority for yet. Cheap, run at most
+     * once an hour, so tickets imported later are picked up too.
+     */
+    public static function syncLegacyPriorities()
+    {
+        if (!self::nativePriority() || !\Cache::add('refresh_priority_sync', 1, 60)) {
+            return;
+        }
+        $keys = array_map('intval', array_keys(Conversation::getPriorityLevels()));
+        if (!$keys) {
+            return;
+        }
+        $expr = "CAST(JSON_UNQUOTE(JSON_EXTRACT(meta, '$.fd_priority')) AS UNSIGNED)";
+        \DB::table('conversations')
+            ->whereNull('priority')
+            ->where('meta', 'like', '%fd_priority%')
+            ->whereRaw("$expr IN (".implode(',', $keys).')')
+            ->update(['priority' => \DB::raw($expr)]);
     }
 
     /** Ticket types: the ones set in Manage > Settings > Refresh, in their order, then the ones already on tickets
@@ -459,13 +541,18 @@ class Views
         }
         if ($f['priority']) {
             $p = array_map('intval', $f['priority']);
-            $q->where(function ($w) use ($p) {
-                $w->whereRaw("CAST(JSON_EXTRACT(conversations.meta, '$.fd_priority') AS UNSIGNED) IN (".implode(',', $p).')');
-                if (in_array(1, $p)) {
-                    // No priority = "Low" (Freshdesk default)
-                    $w->orWhereRaw("(conversations.meta IS NULL OR JSON_EXTRACT(conversations.meta, '$.fd_priority') IS NULL)");
-                }
-            });
+            if (self::nativePriority()) {
+                // FreeScout's own condition (no priority = APP_PRIORITY_DEFAULT)
+                Conversation::addPriorityCondition($q, $p);
+            } else {
+                $q->where(function ($w) use ($p) {
+                    $w->whereRaw("CAST(JSON_EXTRACT(conversations.meta, '$.fd_priority') AS UNSIGNED) IN (".implode(',', $p).')');
+                    if (in_array(1, $p)) {
+                        // No priority = "Low" (Freshdesk default)
+                        $w->orWhereRaw("(conversations.meta IS NULL OR JSON_EXTRACT(conversations.meta, '$.fd_priority') IS NULL)");
+                    }
+                });
+            }
         }
         if ($f['type']) {
             $placeholders = implode(',', array_fill(0, count($f['type']), '?'));
@@ -569,7 +656,11 @@ class Views
                 $q->orderBy('conversations.created_at', $dir === 'desc' ? 'asc' : 'desc'); // soonest due = created earliest
                 break;
             case 'priority':
-                $q->orderByRaw("COALESCE(CAST(JSON_EXTRACT(conversations.meta, '$.fd_priority') AS UNSIGNED), 1) $dir");
+                if (self::nativePriority()) {
+                    $q->orderByRaw('COALESCE(conversations.priority, '.self::defaultPriority().") $dir");
+                } else {
+                    $q->orderByRaw("COALESCE(CAST(JSON_EXTRACT(conversations.meta, '$.fd_priority') AS UNSIGNED), 1) $dir");
+                }
                 break;
             case 'status':
                 $q->orderBy('conversations.status', $dir);

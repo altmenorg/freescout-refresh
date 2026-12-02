@@ -48,6 +48,9 @@ brings the stock FreeScout interface back.
 - **Properties panel** on the right: type, status, priority, agent, tags, resolution due date (editable), SLA summary,
   customer details and the customer's recent tickets. **Update** saves in place; closing a ticket takes you to the
   next one.
+- **Priority** is FreeScout's own on FreeScout 1.8.252 and later (levels from `APP_PRIORITIES`), so Refresh, FreeScout's
+  interface, Workflows and the API always agree. Priorities set in Refresh before (or by the Freshdesk import) are
+  copied into it automatically. On older FreeScout versions Refresh keeps its own (Low, Medium, High, Urgent).
 - **Reply editor** restyled after Freshdesk: tabs Reply / Note / Forward, recipients as chips, formatting toolbar,
   canned responses, attachments, drafts with edit / discard icons, and a send button with "Send and set as Pending /
   Closed / Open".

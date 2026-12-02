@@ -146,7 +146,7 @@
         var prioOptions = [];
         $.each(D.priorities || [], function (i, p) { prioOptions.push([p.id, p.label]); });
         var typeSel = select('rf_type', typeOptions, '');
-        var prioSel = select('rf_priority', prioOptions, 1);
+        var prioSel = select('rf_priority', prioOptions, D.priorityDefault || 1);
         // New ticket: e-mail ticket, or FreeScout's phone conversation (NewTicketController)
         var sourceSel = ticket ? select('rf_source', [['email', rfT('E-mail')], ['phone', rfT('Phone')]], 'email') : null;
 

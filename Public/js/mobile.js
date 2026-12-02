@@ -32,7 +32,9 @@
     var txt = function (el) { return $.trim($(el).first().text()).replace(/\s+/g, ' '); };
     // App priorities: round dots ("Priority" sheet, ticket row, properties) in teal / blue / orange / red,
     // "High" label (desktop keeps "High" and the light green square on cards, same as the app)
-    var PRIO_DOT = { 1: '#94a3b8', 2: '#38bdf8', 3: '#f59e0b', 4: '#e11d48' }; // same as Views::priorities()
+    // colors of Views::priorities(): window.rfPrioColors (FreeScout's levels on 1.8.252+), else the four standard ones
+    var PRIO_DOT = { 1: '#94a3b8', 2: '#38bdf8', 3: '#f59e0b', 4: '#e11d48' };
+    var prioDot = function (v) { return (window.rfPrioColors || PRIO_DOT)[v]; };
     var prioLabel = function (t) { return t === rfT('High') ? rfT('High') : t; };
     // Avatars: palette matched from the app (mint, blue, peach, pink), color stable per name
     var avColor = function (name) {
@@ -316,7 +318,7 @@
                 menu.find('li > a').each(function () {
                     var a = $(this), v = a.attr('data-v');
                     var sq = a.find('.rf-sq');
-                    items.push({ label: field === 'priority' ? prioLabel($.trim(a.text())) : $.trim(a.text()), color: field === 'priority' ? (PRIO_DOT[v] || '') : (sq.length ? sq.css('background-color') : ''), active: a.parent().hasClass('active'), onClick: function () {
+                    items.push({ label: field === 'priority' ? prioLabel($.trim(a.text())) : $.trim(a.text()), color: field === 'priority' ? (prioDot(v) || '') : (sq.length ? sq.css('background-color') : ''), active: a.parent().hasClass('active'), onClick: function () {
                         ddReplay = true;
                         el.trigger('click');
                         ddReplay = false;
@@ -649,7 +651,7 @@
                     tr.find('.rf-side-agent > .rf-i').first().attr('class', 'rf-i rf-i-m-person-plus');
                     tr.find('.rf-side-status > .rf-i').first().attr('class', 'rf-i rf-i-m-pulse');
                     var psq = tr.find('.rf-side-prio .rf-sq');
-                    psq.css('background', PRIO_DOT[tr.find('.rf-side-prio').attr('data-value')] || psq.css('background-color'));
+                    psq.css('background', prioDot(tr.find('.rf-side-prio').attr('data-value')) || psq.css('background-color'));
                     var pl2 = tr.find('.rf-side-prio .rf-dd-label');
                     pl2.text(prioLabel(txt(pl2)));
                     return;
@@ -723,7 +725,7 @@
             var agent = txt(rp.find('.rf-rp-user option:selected'));
             var st = txt(rp.find('.rf-rp-status-select option:selected'));
             var prow = $('<button type="button" class="rf-m-proprow"></button>');
-            prow.append($('<span class="rf-m-pp"></span>').append($('<i class="rf-m-dot"></i>').css('background', PRIO_DOT[prio.val()] || '#9aa6b8'), $('<span></span>').text(prioLabel(txt(prio)) || '--')));
+            prow.append($('<span class="rf-m-pp"></span>').append($('<i class="rf-m-dot"></i>').css('background', prioDot(prio.val()) || '#9aa6b8'), $('<span></span>').text(prioLabel(txt(prio)) || '--')));
             prow.append($('<span class="rf-m-pp rf-m-pp-agent"></span>').append(ic('m-person', true), $('<span></span>').text(agent && agent !== '--' ? agent : '--')));
             prow.append($('<span class="rf-m-pp"></span>').append(ic('m-pulse', true), $('<span></span>').text(st)));
             prow.append('<span class="rf-m-pp-chev">' + ic('m-chevron', true) + '</span>');
@@ -773,7 +775,7 @@
                 props.on('click', '.rf-m-phead .rf-m-ib', function () { body.removeClass('rf-m-props rf-m-edit'); });
                 var prioSel = props.find('.rf-rp-priority');
                 prioSel.find('option').each(function () { $(this).text(prioLabel($(this).text())); });
-                var paintPrio = function () { props.find('.rf-rp-prio-sq').css('background', PRIO_DOT[prioSel.val()] || '#9aa6b8'); };
+                var paintPrio = function () { props.find('.rf-rp-prio-sq').css('background', prioDot(prioSel.val()) || '#9aa6b8'); };
                 paintPrio();
                 prioSel.on('change', function () { setTimeout(paintPrio, 0); });
                 // app-style labels and empty text: "Tags", "- -"

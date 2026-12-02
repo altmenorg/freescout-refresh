@@ -8,8 +8,9 @@ use Illuminate\Http\Request;
 use Modules\Refresh\Services\Views;
 
 /**
- * Saves Freshdesk properties that FreeScout lacks (type, priority), stored in conversations.meta
- * (fd_type, fd_priority) like the Freshdesk import. Status, agent and tags go through FreeScout's native actions.
+ * Saves the Freshdesk properties of the panel and list menus: type (conversations.meta fd_type, like the Freshdesk
+ * import) and priority (FreeScout's own since 1.8.252, else meta fd_priority: Views::setPriority).
+ * Status, agent and tags go through FreeScout's native actions.
  */
 class PropertiesController extends Controller
 {
@@ -34,10 +35,6 @@ class PropertiesController extends Controller
                 $meta['fd_type'] = mb_substr($type, 0, 100);
             }
         }
-        if ($request->has('priority')) {
-            $priority = (int)$request->input('priority', 1);
-            $meta['fd_priority'] = isset(Views::priorities()[$priority]) ? $priority : 1;
-        }
         // Resolution due date manually edited (pencil on the SLA block); empty = back to automatic calculation (72h)
         if ($request->has('due')) {
             $due = trim((string)$request->input('due', ''));
@@ -54,7 +51,11 @@ class PropertiesController extends Controller
         $conversation->meta = $meta;
         $conversation->save();
         \Cache::forget('refresh_types');
+        // after the meta save: on FreeScout 1.8.252+ the priority is its own field, saved by changePriority()
+        if ($request->has('priority')) {
+            Views::setPriority($conversation, $request->input('priority'), auth()->user());
+        }
 
-        return response()->json(['status' => 'success', 'type' => $meta['fd_type'] ?? '', 'priority' => $meta['fd_priority'] ?? 1]);
+        return response()->json(['status' => 'success', 'type' => $meta['fd_type'] ?? '', 'priority' => Views::priorityOf($conversation)]);
     }
 }

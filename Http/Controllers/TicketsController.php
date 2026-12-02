@@ -151,12 +151,12 @@ class TicketsController extends Controller
                 }
                 foreach ($rows as $c) {
                     $meta = is_array($c->meta) ? $c->meta : (json_decode((string)$c->meta, true) ?: []);
-                    $p = (int)($meta['fd_priority'] ?? 1);
+                    $p = Views::priorityOf($c);
                     fputcsv($out, [
                         $c->number,
                         $c->getSubject(),
                         $c->getStatusName(),
-                        $prios[$p][0] ?? __('Low'),
+                        $prios[$p][0] ?? '',
                         $meta['fd_type'] ?? '',
                         $c->user ? $c->user->getFullName() : '',
                         $c->customer ? $c->customer->getFullName() : '',
