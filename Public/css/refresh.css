@@ -1185,7 +1185,10 @@ body.rf-conv #conv-layout-main .thread .thread-options { display: none !importan
 .rf-merge-star span { visibility: hidden; }
 .rf-merge-card.is-primary .rf-merge-star { color: var(--fd-brand); cursor: default; }
 .rf-merge-card.is-primary .rf-merge-star span { visibility: visible; color: var(--fd-text-2); }
-.rf-merge-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 32px; border-top: 1px solid var(--fd-border); }
+.rf-merge-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 16px 32px; border-top: 1px solid var(--fd-border); }
+/* The merge cannot be undone (as in FreeScout's own merge dialog): said left of the buttons */
+.rf-merge-warn { display: flex; align-items: center; gap: 6px; margin-right: auto; font-size: 12px; line-height: 16px; color: var(--fd-text-2); }
+.rf-merge-warn .rf-i { flex: none; width: 14px; height: 14px; color: #d97706; }
 .rf-merge-foot .btn { height: 32px; border-radius: 5px; font-weight: 500; }
 .rf-merge-foot .btn-primary { background: #4f46e5; border-color: #4f46e5; }
 
@@ -1194,6 +1197,11 @@ body.rf-conv #conv-layout-main .thread .thread-options { display: none !importan
    Status): thin chevron to the RIGHT of the label instead of the Bootstrap triangle glued to the icon. Labels are ::after. */
 .rf-toolbar #conversations-bulk-actions > .btn-group > .btn,
 .rf-toolbar #conversations-bulk-actions > .btn-group > .btn-group > .btn { display: inline-flex !important; align-items: center; gap: 6px; line-height: 20px; }
+/* The display above must not override Bootstrap's .hidden (buttons FreeScout shows on its own terms). FreeScout's
+   native bulk "Merge" (.conv-merge, glyphicon-indent-left, newer FreeScout versions) stays hidden: Refresh has its
+   own (.rf-bulk-merge, side panel); otherwise it showed as a second, icon-only button (filled square). */
+.rf-toolbar #conversations-bulk-actions .btn.hidden,
+.rf-toolbar #conversations-bulk-actions .btn.conv-merge { display: none !important; }
 .rf-toolbar #conversations-bulk-actions .btn .glyphicon { order: 0; top: 0; margin: 0 !important; }
 .rf-toolbar #conversations-bulk-actions .btn .glyphicon:not(.glyphicon-tag) { width: 14px; height: 14px; font-size: 0 !important; background-color: currentColor; color: var(--fd-text-2);
   -webkit-mask: var(--rf-i) center / contain no-repeat; mask: var(--rf-i) center / contain no-repeat; }

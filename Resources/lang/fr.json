@@ -148,6 +148,7 @@
     "Medium": "Moyenne",
     "Merge": "Fusionner",
     "Merge tickets": "Fusionner des tickets",
+    "Merged tickets cannot be unmerged.": "Les tickets fusionnés ne peuvent plus être séparés.",
     "Merging…": "Fusion…",
     "Message not found": "Message introuvable",
     "Mobile": "Mobile",

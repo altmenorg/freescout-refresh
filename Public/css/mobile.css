@@ -328,6 +328,9 @@
   body.rf-m-list #conversations-bulk-actions .btn .caret { display: none !important; }
   /* "Merge" is hidden inline by the provider under 2 tickets (syncBulk): the display !important above would override it */
   body.rf-m-list #conversations-bulk-actions > .btn-group > .btn.rf-bulk-merge[style*="none"] { display: none !important; }
+  /* Same for Bootstrap's .hidden, and FreeScout's native bulk "Merge" (.conv-merge): Refresh has its own */
+  body.rf-m-list #conversations-bulk-actions > .btn-group > .btn.hidden,
+  body.rf-m-list #conversations-bulk-actions > .btn-group > .btn.conv-merge { display: none !important; }
   body.rf-m-list #conversations-bulk-actions .btn .glyphicon,
   body.rf-m-list #conversations-bulk-actions .btn .rf-i { font-size: 18px; width: 20px !important; height: 20px !important; margin: 0 !important; }
   body.rf-m-list #conversations-bulk-actions > .btn-group > .btn-group { float: none !important; display: flex !important; flex: 1 1 0; min-width: 0; }

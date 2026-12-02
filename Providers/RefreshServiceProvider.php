@@ -1283,7 +1283,7 @@ class RefreshServiceProvider extends ServiceProvider
                             panel.append(help);
                             var list = $('<div class="rf-merge-cards"></div>');
                             panel.append(list);
-                            var foot = $('<div class="rf-merge-foot"><button type="button" class="btn btn-default rf-merge-cancel">' + rfT('Cancel') + '</button> <button type="button" class="btn btn-primary rf-merge-go">' + rfT('Continue') + '</button></div>');
+                            var foot = $('<div class="rf-merge-foot"><span class="rf-merge-warn"><i class="rf-i rf-i-fd-warning rf-i-sm"></i> ' + rfT('Merged tickets cannot be unmerged.') + '</span><button type="button" class="btn btn-default rf-merge-cancel">' + rfT('Cancel') + '</button> <button type="button" class="btn btn-primary rf-merge-go">' + rfT('Continue') + '</button></div>');
                             panel.append(foot);
 
                             var render = function () {
