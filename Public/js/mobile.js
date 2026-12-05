@@ -264,8 +264,10 @@
         // little, so it almost never fired. Replaced here: 500ms, 10px tolerance, vibration; the native one is neutralized
         // (taphold_cancelled) so the checkbox doesn't toggle a second time.
         var lastHold = 0;
+        var lastTouch = 0;
         var hold = null;
         $(document).on('touchstart', 'tr.conv-row', function (e) {
+            lastTouch = new Date().getTime();
             if (!isList) { return; }
             var tr = $(this), t = e.originalEvent.touches[0];
             clearTimeout(hold && hold.timer);
@@ -286,6 +288,18 @@
             if (hold) { clearTimeout(hold.timer); hold = null; }
             $(this).data('taphold_cancelled', true);
         });
+        // FreeScout 1.8.252+ also toggles the row on the browser's native long press ("contextmenu", the one with the
+        // haptic feedback on Android), bound on the row itself: our 500ms toggle was undone right after. Stopped here,
+        // in the capture phase, before it reaches the row; the native menu is not shown either. conv_toggled is
+        // FreeScout's own once-per-press guard (ignored by older versions).
+        document.addEventListener('contextmenu', function (ev) {
+            if (!isList || new Date().getTime() - lastTouch > 2000) { return; } // a mouse right click keeps its menu
+            var row = $(ev.target).closest('tr.conv-row');
+            if (!row.length) { return; }
+            row.data('conv_toggled', true);
+            ev.preventDefault();
+            ev.stopPropagation();
+        }, true);
         $(document).on('click', 'tr.conv-row', function (e) {
             if ($(e.target).closest('.rf-dd, .rf-dd-menu').length) { return; }
             if (new Date().getTime() - lastHold < 800 || $(this).hasClass('rf-m-swiped')) { e.preventDefault(); return; } // swiped card: the tap closes it
